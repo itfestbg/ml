@@ -1,0 +1,202 @@
+openapi: 3.0.3
+info:
+  title: CV Tailor API
+  version: 0.1.0
+  description: API to tailor CVs to job descriptions. Default synchronous endpoint; optional async flow.
+paths:
+  /tailor-cv:
+    post:
+      summary: Tailor a CV to a job description
+      operationId: tailorCv
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: PDF file (≤5MB)
+                job_description:
+                  type: string
+                optional_prompt:
+                  type: string
+              required: [file, job_description]
+      responses:
+        "200":
+          description: Tailoring completed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TailorCvResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "504":
+          $ref: "#/components/responses/GatewayTimeout"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /upload:
+    post:
+      summary: (Optional) Upload raw CV and start a session
+      operationId: uploadCv
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: PDF file (≤5MB)
+              required: [file]
+      responses:
+        "200":
+          description: Session created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadResponse"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "422": { $ref: "#/components/responses/UnprocessableEntity" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /process/{session_id}:
+    post:
+      summary: (Optional) Start or check processing state for a session
+      operationId: processSession
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                job_description: { type: string }
+                optional_prompt: { type: string }
+              required: [job_description]
+      responses:
+        "202":
+          description: Job queued/running
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProcessResponse"
+        "200":
+          description: Completed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TailorCvResponse"
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /download/{session_id}:
+    get:
+      summary: (Optional) Get results for a session
+      operationId: downloadResults
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Results ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TailorCvResponse"
+        "202":
+          description: Still processing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProcessResponse"
+        "404": { $ref: "#/components/responses/NotFound" }
+
+components:
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        error_code: { type: string }
+        message: { type: string }
+        request_id: { type: string }
+      required: [error_code, message, request_id]
+    TailorCvResponse:
+      type: object
+      properties:
+        raw_cv_url: { type: string, format: uri }
+        edited_cv_url: { type: string, format: uri }
+        changes_summary: { type: string }
+        warnings:
+          type: array
+          items: { type: string }
+        request_id: { type: string }
+      required: [raw_cv_url, edited_cv_url, changes_summary, request_id]
+    UploadResponse:
+      type: object
+      properties:
+        session_id: { type: string }
+        raw_cv_url: { type: string, format: uri }
+        request_id: { type: string }
+      required: [session_id, raw_cv_url, request_id]
+    ProcessResponse:
+      type: object
+      properties:
+        session_id: { type: string }
+        job_status:
+          type: string
+          enum: [queued, running, completed, failed]
+        request_id: { type: string }
+      required: [session_id, job_status, request_id]
+  responses:
+    BadRequest:
+      description: Bad request
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    UnprocessableEntity:
+      description: Validation error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    BadGateway:
+      description: Upstream error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    GatewayTimeout:
+      description: Upstream timed out
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    InternalError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFound:
+      description: Not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
